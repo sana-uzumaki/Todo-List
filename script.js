@@ -1,127 +1,114 @@
 const taskIn = document.getElementById("taskIn");
 const add = document.getElementById("add");
 const list = document.getElementById("list");
+const MAX_TASK_LENGTH = 500;
 
-let data =
-JSON.parse(
-localStorage.getItem("todo")
-) || [];
-
-function save(){
-    localStorage.setItem(
-        "todo",
-        JSON.stringify(data)
-    );
+function loadTasks() {
+    try {
+        const saved = JSON.parse(localStorage.getItem("todo") || "[]");
+        if (!Array.isArray(saved)) return [];
+        return saved
+            .filter(task => task && typeof task === "object")
+            .map(task => ({
+                text: String(task.text ?? "").slice(0, MAX_TASK_LENGTH),
+                done: Boolean(task.done)
+            }));
+    } catch {
+        return [];
+    }
 }
 
-function show(){
+let data = loadTasks();
 
-    list.innerHTML = "";
+function save() {
+    localStorage.setItem("todo", JSON.stringify(data));
+}
 
-    data.forEach((x,i)=>{
+function makeButton(label, className) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.textContent = label;
+    return button;
+}
 
-        const box =
-        document.createElement("div");
+function show() {
+    list.replaceChildren();
 
+    data.forEach((task, index) => {
+        const box = document.createElement("div");
         box.className = "item";
 
-        box.innerHTML = `
-        <span class="txt ${x.done ? "done" : ""}">
-            ${x.text}
-        </span>
+        const text = document.createElement("span");
+        text.className = task.done ? "txt done" : "txt";
+        // Task content is untrusted (it comes from user input/localStorage).
+        // textContent prevents it from being interpreted as HTML or script.
+        text.textContent = task.text;
 
-        <div class="opt">
-            <input
-            type="checkbox"
-            ${x.done ? "checked" : ""}>
+        const options = document.createElement("div");
+        options.className = "opt";
 
-            <button class="edit">
-                Edit
-            </button>
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.checked = task.done;
+        check.setAttribute("aria-label", "Mark task as complete");
 
-            <button class="del">
-                Del
-            </button>
-        </div>
-        `;
+        const edit = makeButton("Edit", "edit");
+        const del = makeButton("Del", "del");
 
-        const check =
-        box.querySelector("input");
-
-        const edit =
-        box.querySelector(".edit");
-
-        const del =
-        box.querySelector(".del");
-
-        check.onclick = ()=>{
-
-            data[i].done =
-            check.checked;
-
+        check.addEventListener("change", () => {
+            data[index].done = check.checked;
             save();
             show();
-        };
+        });
 
-        edit.onclick = ()=>{
+        edit.addEventListener("click", () => {
+            const value = prompt("Edit Task", data[index].text);
+            if (value === null) return;
 
-            const val =
-            prompt(
-                "Edit Task",
-                data[i].text
-            );
-
-            if(val){
-
-                data[i].text =
-                val.trim();
-
-                save();
-                show();
+            const updated = value.trim();
+            if (!updated) return;
+            if (updated.length > MAX_TASK_LENGTH) {
+                alert(`Tasks must be ${MAX_TASK_LENGTH} characters or fewer.`);
+                return;
             }
-        };
 
-        del.onclick = ()=>{
-
-            data.splice(i,1);
-
+            data[index].text = updated;
             save();
             show();
-        };
+        });
 
+        del.addEventListener("click", () => {
+            data.splice(index, 1);
+            save();
+            show();
+        });
+
+        options.append(check, edit, del);
+        box.append(text, options);
         list.appendChild(box);
     });
 }
 
-function addTask(){
+function addTask() {
+    const text = taskIn.value.trim();
+    if (!text) return;
 
-    const text =
-    taskIn.value.trim();
-
-    if(text === ""){
+    if (text.length > MAX_TASK_LENGTH) {
+        alert(`Tasks must be ${MAX_TASK_LENGTH} characters or fewer.`);
         return;
     }
 
-    data.push({
-        text:text,
-        done:false
-    });
-
+    data.push({ text, done: false });
     save();
     show();
-
     taskIn.value = "";
 }
 
-add.onclick = addTask;
+add.addEventListener("click", addTask);
 
-taskIn.addEventListener(
-    "keydown",
-    (e)=>{
-        if(e.key==="Enter"){
-            addTask();
-        }
-    }
-);
+taskIn.addEventListener("keydown", event => {
+    if (event.key === "Enter") addTask();
+});
 
 show();
